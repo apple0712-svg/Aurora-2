@@ -1,0 +1,2423 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>冰島海鷗：環島極光突圍</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #071021;
+            font-family: 'Noto Sans TC', sans-serif;
+            color: #f8fafc;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        /* 北歐風玻璃擬態面板 */
+        .glass-panel {
+            background: rgba(10, 19, 38, 0.78);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(167, 243, 208, 0.28);
+            box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+        }
+
+        .game-btn {
+            background: linear-gradient(135deg, #2dd4bf 0%, #0ea5e9 100%);
+            box-shadow: 0 8px 24px rgba(45, 212, 191, 0.38), inset 0 2px 0 rgba(255, 255, 255, 0.45);
+            transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+            cursor: pointer;
+        }
+        .game-btn:hover {
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 0 12px 30px rgba(45, 212, 191, 0.55), inset 0 2px 0 rgba(255, 255, 255, 0.55);
+            filter: brightness(1.06);
+        }
+        .game-btn:active {
+            transform: translateY(1px) scale(0.98);
+        }
+
+        .gold-btn {
+            background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+            box-shadow: 0 8px 24px rgba(245, 158, 11, 0.38), inset 0 2px 0 rgba(255, 255, 255, 0.45);
+            transition: transform 0.16s ease, filter 0.16s ease;
+            cursor: pointer;
+        }
+        .gold-btn:hover {
+            transform: translateY(-2px) scale(1.02);
+            filter: brightness(1.06);
+        }
+
+        /* 冰島地圖 16:10 相對定位容器 */
+        .map-stage-container {
+            position: relative;
+            width: 100%;
+            max-width: 960px;
+            aspect-ratio: 16 / 10;
+            margin: 0 auto;
+        }
+
+        /* 原生 HTML 絕對定位關卡按鈕（100% 可點擊） */
+        .stage-node {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            z-index: 30;
+            pointer-events: auto;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: transparent;
+            border: none;
+            padding: 6px;
+            outline: none;
+            transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+            touch-action: manipulation;
+        }
+        .stage-node:hover {
+            transform: translate(-50%, -50%) scale(1.12);
+        }
+        .stage-node:active {
+            transform: translate(-50%, -50%) scale(0.96);
+        }
+        .stage-node.locked {
+            cursor: not-allowed;
+        }
+        .stage-node.selected .node-circle {
+            transform: scale(1.18);
+            box-shadow: 0 0 0 5px rgba(94, 234, 212, 0.32), 0 0 24px rgba(45, 212, 191, 0.78);
+        }
+
+        .node-circle {
+            position: relative;
+            width: 40px;
+            height: 40px;
+            border-radius: 9999px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            font-size: 16px;
+            transition: transform 0.18s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+        }
+        @media (min-width: 640px) {
+            .node-circle {
+                width: 46px;
+                height: 46px;
+                font-size: 18px;
+            }
+        }
+
+        .node-label {
+            margin-top: 5px;
+            padding: 2px 8px;
+            border-radius: 9999px;
+            font-size: 11px;
+            font-weight: 800;
+            white-space: nowrap;
+            pointer-events: none;
+            background: rgba(7, 16, 33, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+        }
+        @media (min-width: 640px) {
+            .node-label {
+                font-size: 12px;
+                padding: 2px 10px;
+            }
+        }
+
+        @keyframes nodePulse {
+            0% { transform: scale(1); opacity: 0.75; }
+            100% { transform: scale(1.75); opacity: 0; }
+        }
+        .pulse-ring {
+            position: absolute;
+            inset: 0;
+            border-radius: 9999px;
+            pointer-events: none;
+            animation: nodePulse 1.9s ease-out infinite;
+        }
+
+        @keyframes floatBird {
+            0%, 100% { transform: translateY(0px) rotate(-3deg); }
+            50% { transform: translateY(-9px) rotate(3deg); }
+        }
+        #mapSeagullMarker {
+            position: absolute;
+            z-index: 25;
+            pointer-events: none;
+            transform: translate(-50%, -105%);
+            transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1), top 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .floating-bird {
+            animation: floatBird 2.2s ease-in-out infinite;
+            pointer-events: none;
+        }
+
+        @keyframes dashFlow {
+            to { stroke-dashoffset: -30; }
+        }
+        .route-active {
+            animation: dashFlow 1.4s linear infinite;
+        }
+
+        @keyframes pulseWarning {
+            0%, 100% { opacity: 0.35; transform: translateX(-50%) scale(0.96); }
+            50% { opacity: 1; transform: translateX(-50%) scale(1.04); }
+        }
+        .warning-banner {
+            animation: pulseWarning 0.55s ease-in-out infinite;
+        }
+
+        @keyframes popIn {
+            from { opacity: 0; transform: translate(-50%, 14px) scale(0.95); }
+            to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        }
+        .pop-in-card {
+            animation: popIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes modalPop {
+            from { opacity: 0; transform: scale(0.94); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .modal-pop {
+            animation: modalPop 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+    </style>
+</head>
+<body class="relative w-full h-full overflow-hidden">
+
+    <!-- 背景極光與遊戲主畫布 -->
+    <canvas id="gameCanvas" class="fixed inset-0 z-0 pointer-events-none"></canvas>
+
+    <!-- ==========================================
+         封面 / 冰島地圖關卡選擇畫面
+         ========================================== -->
+    <div id="mapScreen" class="fixed inset-0 z-20 flex flex-col items-center justify-between p-2.5 sm:p-4 overflow-y-auto overflow-x-hidden">
+        <header class="relative z-40 flex w-full max-w-6xl flex-wrap items-center justify-between gap-2">
+            <div class="glass-panel flex items-center gap-3 rounded-2xl px-3.5 py-2 sm:px-5 sm:py-2.5">
+                <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-400/20 ring-1 ring-teal-300/40 pointer-events-none">
+                    <svg class="h-8 w-8 pointer-events-none" viewBox="0 0 80 80" fill="none">
+                        <path d="M28 43C18 42 12 45 8 49C14 52 22 49 30 46Z" fill="#ef4444"/>
+                        <ellipse cx="38" cy="46" rx="18" ry="12" fill="#ffffff"/>
+                        <circle cx="51" cy="36" r="13" fill="#ffffff"/>
+                        <path d="M39 44C44 48 53 47 59 43" stroke="#ef4444" stroke-width="5" stroke-linecap="round"/>
+                        <path d="M62 34C67 34 70 36 70 37.5C70 39 67 41 62 40.5Z" fill="#fbbf24"/>
+                        <ellipse cx="55" cy="41.5" rx="3.2" ry="1.8" fill="#fda4af" opacity="0.88"/>
+                        <circle cx="55.5" cy="34.5" r="3.2" fill="#0f172a"/>
+                        <circle cx="56.7" cy="33.1" r="1.1" fill="#ffffff"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base font-black leading-tight tracking-tight text-white sm:text-2xl">
+                        冰島海鷗：<span class="bg-gradient-to-r from-teal-300 to-purple-300 bg-clip-text text-transparent">環島極光突圍</span>
+                    </h1>
+                    <p class="text-[11px] font-medium text-teal-200/85 sm:text-xs">點擊 6 個關卡圓點選擇舞台（再點一次立即出發）</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="unlockAllBtn" class="glass-panel flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-amber-200 transition hover:bg-amber-500/20 active:scale-95 cursor-pointer sm:text-sm">
+                    <span id="unlockAllIcon">🔓</span>
+                    <span id="unlockAllText">解鎖全部</span>
+                </button>
+                <button type="button" id="resetProgressBtn" class="glass-panel flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-500/20 active:scale-95 cursor-pointer sm:text-sm">
+                    <span>↺</span>
+                    <span>重置進度</span>
+                </button>
+                <div class="glass-panel hidden items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-teal-100 sm:flex sm:text-sm pointer-events-none">
+                    <span>🏆 通關</span>
+                    <span id="progressCount" class="text-teal-300 tabular-nums">0 / 6</span>
+                </div>
+                <button type="button" id="muteBtnMap" aria-label="切換音效" class="glass-panel flex h-10 w-10 items-center justify-center rounded-xl text-teal-100 transition hover:bg-slate-800/70 active:scale-95 cursor-pointer">
+                    <svg class="soundOnSvg h-5 w-5 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+                    </svg>
+                    <svg class="soundOffSvg hidden h-5 w-5 text-rose-300 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6" />
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- 中央冰島地圖相對定位容器（SVG 純視覺不攔截點擊，HTML 按鈕覆蓋在最上層） -->
+        <main class="relative flex w-full flex-1 items-center justify-center my-2 min-h-[300px]">
+            <div class="map-stage-container" id="mapStageContainer">
+                <svg id="icelandMapSvg" viewBox="0 0 960 600" class="absolute inset-0 h-full w-full pointer-events-none drop-shadow-[0_24px_55px_rgba(0,0,0,0.65)]" preserveAspectRatio="xMidYMid meet">
+                    <defs>
+                        <radialGradient id="oceanGlow" cx="50%" cy="52%" r="48%">
+                            <stop offset="0%" stop-color="#1e40af" stop-opacity="0.34"/>
+                            <stop offset="65%" stop-color="#0f766e" stop-opacity="0.14"/>
+                            <stop offset="100%" stop-color="#071021" stop-opacity="0"/>
+                        </radialGradient>
+                        <linearGradient id="landGrad" x1="15%" y1="10%" x2="85%" y2="90%">
+                            <stop offset="0%" stop-color="#2c4a52"/>
+                            <stop offset="35%" stop-color="#33534c"/>
+                            <stop offset="70%" stop-color="#2a4347"/>
+                            <stop offset="100%" stop-color="#1f3640"/>
+                        </linearGradient>
+                        <linearGradient id="glacierGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#f8fafc"/>
+                            <stop offset="55%" stop-color="#e2e8f0"/>
+                            <stop offset="100%" stop-color="#bae6fd"/>
+                        </linearGradient>
+                        <filter id="islandGlow" x="-15%" y="-15%" width="130%" height="130%">
+                            <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#020617" flood-opacity="0.85"/>
+                            <feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#5eead4" flood-opacity="0.28"/>
+                        </filter>
+                        <filter id="routeGlow" x="-20%" y="-20%" width="140%" height="140%">
+                            <feGaussianBlur stdDeviation="3.5" result="blur"/>
+                            <feMerge>
+                                <feMergeNode in="blur"/>
+                                <feMergeNode in="SourceGraphic"/>
+                            </feMerge>
+                        </filter>
+                    </defs>
+
+                    <ellipse cx="485" cy="315" rx="445" ry="265" fill="url(#oceanGlow)"/>
+                    <ellipse cx="485" cy="315" rx="410" ry="230" fill="none" stroke="rgba(148,163,184,0.09)" stroke-width="1.5" stroke-dasharray="6 10"/>
+
+                    <!-- 冰島陸地輪廓 -->
+                    <g filter="url(#islandGlow)">
+                        <path d="
+                            M 162 204
+                            L 132 186 L 122 162 L 154 148 L 146 130 L 182 118 L 176 96
+                            L 210 88 L 222 104 L 248 92 L 260 116 L 240 132 L 264 146
+                            L 246 168 L 274 186 L 298 176 L 320 198
+                            L 348 164 L 382 142 L 406 160 L 424 134 L 456 122 L 478 140
+                            L 496 112 L 538 106 L 566 124 L 598 118 L 622 140 L 656 128
+                            L 682 148 L 718 144 L 748 168 L 792 178 L 812 206 L 796 226
+                            L 826 242 L 838 268 L 810 286 L 828 310 L 814 334 L 786 346
+                            L 794 374 L 764 396 L 732 418 L 690 442 L 642 466 L 592 486
+                            L 534 504 L 472 522 L 418 518 L 368 498 L 314 480 L 268 468
+                            L 218 456 L 182 444 L 166 426 L 194 410 L 226 414 L 238 394
+                            L 210 380 L 218 358 L 246 348 L 236 328 L 204 326 L 172 322
+                            L 156 306 L 180 288 L 222 292 L 262 296 L 284 274 L 266 250
+                            L 234 238 L 198 228 L 162 204 Z"
+                            fill="url(#landGrad)" stroke="#5eead4" stroke-opacity="0.58" stroke-width="2.5" stroke-linejoin="round"/>
+                    </g>
+
+                    <!-- 高地紋理 -->
+                    <path d="M 330 270 Q 430 215 560 235 Q 670 250 740 310" fill="none" stroke="rgba(15,23,42,0.34)" stroke-width="18" stroke-linecap="round"/>
+                    <path d="M 360 350 Q 460 325 560 350" fill="none" stroke="rgba(15,23,42,0.28)" stroke-width="14" stroke-linecap="round"/>
+
+                    <!-- 四大白色冰原 -->
+                    <path d="M 556 392 Q 568 352 622 344 Q 684 334 720 364 Q 736 392 708 416 Q 664 434 612 428 Q 564 424 556 392 Z"
+                          fill="url(#glacierGrad)" opacity="0.95" stroke="#cbd5e1" stroke-width="1.2"/>
+                    <path d="M 442 296 Q 458 266 494 270 Q 524 276 520 308 Q 508 332 472 328 Q 440 324 442 296 Z"
+                          fill="url(#glacierGrad)" opacity="0.92" stroke="#cbd5e1" stroke-width="1"/>
+                    <path d="M 352 332 Q 368 294 408 286 Q 432 292 420 328 Q 402 356 368 354 Q 346 350 352 332 Z"
+                          fill="url(#glacierGrad)" opacity="0.92" stroke="#cbd5e1" stroke-width="1"/>
+                    <path d="M 412 466 Q 428 446 462 452 Q 482 464 472 486 Q 444 494 418 484 Z"
+                          fill="url(#glacierGrad)" opacity="0.92" stroke="#cbd5e1" stroke-width="1"/>
+
+                    <text x="485" y="252" text-anchor="middle" fill="rgba(226,232,240,0.42)" font-size="18" font-weight="700" letter-spacing="4">ICELAND</text>
+                    <text x="640" y="392" text-anchor="middle" fill="rgba(30,41,59,0.58)" font-size="10" font-weight="700">Vatnajökull</text>
+
+                    <g id="routesLayer"></g>
+                </svg>
+
+                <!-- 6 個原生 HTML 關卡按鈕 -->
+                <div id="nodesLayer" class="absolute inset-0 pointer-events-none"></div>
+
+                <!-- 漂浮在選中關卡上方的可愛 Q 版小海鷗 -->
+                <div id="mapSeagullMarker" style="left: 26%; top: 68%;">
+                    <div class="floating-bird">
+                        <svg width="64" height="58" viewBox="0 0 80 72" fill="none" class="drop-shadow-[0_6px_12px_rgba(0,0,0,0.55)]">
+                            <path d="M28 43C18 41 11 45 7 49C13 52 21 49 30 46Z" fill="#ef4444"/>
+                            <path d="M18 46L10 42L13 51L20 51Z" fill="#cbd5e1"/>
+                            <ellipse cx="32" cy="56" rx="4" ry="2.2" fill="#f97316"/>
+                            <ellipse cx="40" cy="57" rx="4" ry="2.2" fill="#fb923c"/>
+                            <ellipse cx="38" cy="46" rx="18.5" ry="12.5" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+                            <circle cx="51" cy="36" r="13.5" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+                            <path d="M39 44C44 48 53 47 59 43" stroke="#ef4444" stroke-width="5.5" stroke-linecap="round"/>
+                            <path d="M24 44C23 32 34 27 42 35C36 42 30 47 24 44Z" fill="#f8fafc" stroke="#94a3b8" stroke-width="1"/>
+                            <path d="M62 34C67 34 70 36 70 37.5C70 39 67 41 62 40.5Z" fill="#fbbf24"/>
+                            <ellipse cx="55" cy="41.5" rx="3.4" ry="2" fill="#fda4af" opacity="0.9"/>
+                            <circle cx="55.5" cy="34.5" r="3.4" fill="#0f172a"/>
+                            <circle cx="56.7" cy="33.1" r="1.2" fill="#ffffff"/>
+                            <circle cx="54.5" cy="35.6" r="0.65" fill="#ffffff"/>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- 關卡資訊卡片 -->
+        <div id="levelCard" class="glass-panel pop-in-card hidden fixed bottom-4 left-1/2 z-40 w-[92%] max-w-md -translate-x-1/2 rounded-3xl p-5 pointer-events-auto sm:bottom-6 sm:p-6">
+            <button type="button" id="closeCardBtn" aria-label="關閉" class="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center rounded-full bg-slate-800/80 text-slate-300 transition hover:bg-slate-700 hover:text-white cursor-pointer">✕</button>
+
+            <div class="mb-2 flex items-center gap-2">
+                <span id="cardStageBadge" class="rounded-full bg-teal-400/20 px-2.5 py-0.5 text-xs font-bold text-teal-200 ring-1 ring-teal-300/30">第 1 關</span>
+                <span id="cardDifficulty" class="text-xs tracking-widest text-amber-300">★</span>
+                <span id="cardClearedBadge" class="hidden rounded-full bg-amber-400/20 px-2 py-0.5 text-[11px] font-bold text-amber-200">✓ 已通關</span>
+            </div>
+
+            <h2 id="cardTitle" class="text-xl font-black text-white">雷克雅維克</h2>
+            <p id="cardSubtitle" class="mb-2 text-xs font-semibold text-teal-300">Reykjavík · 暖身極光夜</p>
+            <p id="cardDesc" class="mb-3 text-xs leading-relaxed text-slate-200/90 sm:text-sm"></p>
+
+            <!-- 本關特色標籤 -->
+            <div id="cardTags" class="mb-4 flex flex-wrap gap-1.5"></div>
+
+            <div class="mb-4 grid grid-cols-2 gap-2 text-center">
+                <div class="rounded-xl bg-slate-900/65 p-2.5 ring-1 ring-white/10">
+                    <div class="text-[10px] text-slate-400">目標生存</div>
+                    <div id="cardTarget" class="text-base font-black text-teal-300 tabular-nums">25 秒</div>
+                </div>
+                <div class="rounded-xl bg-slate-900/65 p-2.5 ring-1 ring-white/10">
+                    <div class="text-[10px] text-slate-400">本關最高分</div>
+                    <div id="cardBest" class="text-base font-black text-amber-300 tabular-nums">0</div>
+                </div>
+            </div>
+
+            <button type="button" id="cardStartBtn" class="game-btn w-full rounded-2xl py-3.5 text-base font-black tracking-wide text-slate-950">
+                出發！開始關卡
+            </button>
+        </div>
+
+        <!-- 底部道具與操作提示 -->
+        <footer class="glass-panel relative z-10 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-2xl px-4 py-2 text-[11px] font-medium text-slate-200/85 sm:text-xs pointer-events-none">
+            <span>❄️ 冰晶護盾</span>
+            <span>🐟 冰島鮮魚</span>
+            <span>⚡ 極光衝刺</span>
+            <span class="hidden text-slate-500 sm:inline">|</span>
+            <span>💻 方向鍵 / WASD / 滑鼠</span>
+            <span>📱 手指拖曳</span>
+        </footer>
+    </div>
+
+    <!-- ==========================================
+         遊戲進行中 HUD
+         ========================================== -->
+    <div id="hud" class="pointer-events-none fixed inset-x-0 top-0 z-30 hidden flex-col gap-2 p-3 sm:p-5">
+        <div class="flex w-full items-start justify-between gap-2">
+            <!-- 左側：返回、暫停、愛心、關卡與道具狀態 -->
+            <div class="flex flex-col gap-2">
+                <div class="flex items-center gap-1.5 sm:gap-2">
+                    <button type="button" id="backToMapBtn" class="pointer-events-auto glass-panel flex h-10 items-center gap-1 rounded-2xl px-3 text-xs font-bold text-teal-100 transition hover:bg-slate-800/80 active:scale-95 cursor-pointer sm:h-11 sm:px-3.5 sm:text-sm">
+                        <span>←</span>
+                        <span class="hidden sm:inline">地圖</span>
+                    </button>
+                    <button type="button" id="pauseBtn" aria-label="暫停遊戲" class="pointer-events-auto glass-panel flex h-10 w-10 items-center justify-center rounded-2xl text-sm font-bold text-amber-200 transition hover:bg-slate-800/80 active:scale-95 cursor-pointer sm:h-11 sm:w-11">
+                        <span id="pauseIcon">⏸</span>
+                    </button>
+                    <div id="heartsContainer" class="glass-panel flex items-center gap-1 rounded-2xl px-3 py-1.5 sm:gap-1.5 sm:px-3.5 sm:py-2"></div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <div class="glass-panel flex items-center gap-2 rounded-xl px-2.5 py-1 text-[11px] sm:px-3 sm:py-1.5 sm:text-xs">
+                        <span id="hudStageName" class="font-bold text-teal-200">1. 雷克雅維克</span>
+                    </div>
+                    <div id="activeShieldBadge" class="hidden glass-panel items-center gap-1 rounded-xl border-cyan-300/60 bg-cyan-950/60 px-2.5 py-1 text-[11px] font-bold text-cyan-200">
+                        <span>❄️</span><span>護盾就緒</span>
+                    </div>
+                    <div id="activeDashBadge" class="hidden glass-panel items-center gap-1 rounded-xl border-purple-300/60 bg-purple-950/60 px-2.5 py-1 text-[11px] font-bold text-purple-200">
+                        <span>⚡</span><span id="dashTimeText" class="tabular-nums">3.5s</span>
+                    </div>
+                    <div id="comboBadge" class="hidden glass-panel items-center gap-1 rounded-xl border-amber-300/60 bg-amber-950/60 px-2.5 py-1 text-[11px] font-black text-amber-300">
+                        <span>🔥</span><span id="comboText" class="tabular-nums">x2 Combo</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右側：目標倒數、得分與音效開關 -->
+            <div class="flex items-start gap-1.5 sm:gap-2">
+                <div class="glass-panel flex min-w-[136px] flex-col gap-1 rounded-2xl px-3 py-2 sm:min-w-[184px] sm:px-3.5">
+                    <div class="flex items-baseline justify-between gap-2">
+                        <span class="text-[10px] font-bold tracking-wider text-teal-200/90 sm:text-[11px]">目標倒數</span>
+                        <span id="timeLeftValue" class="text-sm font-black text-teal-300 tabular-nums sm:text-base">25.0s</span>
+                    </div>
+                    <div class="h-2 w-full overflow-hidden rounded-full bg-slate-800 ring-1 ring-white/10">
+                        <div id="progressBar" class="h-full w-0 bg-gradient-to-r from-teal-300 via-emerald-300 to-amber-300 transition-all duration-100"></div>
+                    </div>
+                    <div class="flex items-baseline justify-between gap-2 pt-0.5">
+                        <span class="text-[10px] text-slate-300">得分</span>
+                        <span id="scoreValue" class="text-sm font-black text-white tabular-nums sm:text-base">0</span>
+                    </div>
+                </div>
+
+                <button type="button" id="muteBtnGame" aria-label="切換音效" class="pointer-events-auto glass-panel flex h-10 w-10 items-center justify-center rounded-2xl text-teal-100 transition hover:bg-slate-800/70 active:scale-95 cursor-pointer sm:h-11 sm:w-11">
+                    <svg class="soundOnSvg h-5 w-5 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+                    </svg>
+                    <svg class="soundOffSvg hidden h-5 w-5 text-rose-300 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 火山噴發預警橫幅 -->
+    <div id="eruptionWarning" class="warning-banner pointer-events-none fixed left-1/2 top-28 z-30 hidden rounded-full border border-rose-400/70 bg-rose-950/85 px-5 py-1.5 text-xs font-bold tracking-wide text-rose-100 shadow-lg backdrop-blur-md sm:top-24 sm:text-sm">
+        🌋 警報！火山即將噴發炙熱碎石
+    </div>
+
+    <!-- 暫停遮罩 -->
+    <div id="pauseOverlay" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm">
+        <div class="glass-panel modal-pop flex w-full max-w-xs flex-col items-center rounded-3xl p-7 text-center">
+            <div class="mb-2 text-4xl">⏸️</div>
+            <h2 class="mb-1 text-2xl font-black text-white">遊戲暫停</h2>
+            <p class="mb-5 text-xs text-teal-200/80">休息一下，隨時繼續極光冒險！</p>
+            <div class="flex w-full flex-col gap-2.5">
+                <button type="button" id="resumeBtn" class="game-btn w-full rounded-2xl py-3 text-base font-black text-slate-950">繼續飛翔</button>
+                <button type="button" id="pauseRestartBtn" class="glass-panel w-full rounded-2xl py-2.5 text-sm font-bold text-amber-200 transition hover:bg-slate-800/80 cursor-pointer">重新開始</button>
+                <button type="button" id="pauseMapBtn" class="glass-panel w-full rounded-2xl py-2.5 text-sm font-bold text-teal-100 transition hover:bg-slate-800/80 cursor-pointer">返回地圖</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 過關 / 失敗 結算畫面 -->
+    <div id="resultScreen" class="fixed inset-0 z-40 hidden items-center justify-center p-4">
+        <div class="glass-panel modal-pop flex w-full max-w-md flex-col items-center rounded-3xl p-7 text-center sm:p-8">
+            <div id="resultIcon" class="mb-2 text-5xl">🎉</div>
+            <h2 id="resultTitle" class="mb-1 text-2xl font-black text-white sm:text-3xl">關卡突破！</h2>
+            <p id="resultSubtitle" class="mb-3 text-sm font-medium text-teal-200">雷克雅維克 · 暖身極光夜</p>
+            <p id="newRecordBadge" class="mb-4 hidden rounded-full bg-amber-400/20 px-3 py-1 text-xs font-bold text-amber-300 ring-1 ring-amber-300/40">
+                ✨ 恭喜刷新本關最高分紀錄！
+            </p>
+
+            <div class="mb-6 grid w-full grid-cols-3 gap-2.5">
+                <div class="rounded-2xl bg-slate-900/60 p-3 ring-1 ring-white/10">
+                    <div class="text-[11px] text-slate-300">存活時間</div>
+                    <div id="finalTime" class="mt-1 text-lg font-bold text-teal-300 tabular-nums">0.0s</div>
+                </div>
+                <div class="rounded-2xl bg-slate-900/60 p-3 ring-1 ring-white/10">
+                    <div class="text-[11px] text-slate-300">本次得分</div>
+                    <div id="finalScore" class="mt-1 text-lg font-bold text-white tabular-nums">0</div>
+                </div>
+                <div class="rounded-2xl bg-slate-900/60 p-3 ring-1 ring-amber-300/20">
+                    <div class="text-[11px] text-amber-200/90">本關最高</div>
+                    <div id="finalBestScore" class="mt-1 text-lg font-bold text-amber-300 tabular-nums">0</div>
+                </div>
+            </div>
+
+            <div class="flex w-full flex-col gap-2.5">
+                <button type="button" id="nextStageBtn" class="gold-btn hidden w-full rounded-2xl py-3.5 text-base font-black text-slate-950">
+                    前往下一關 →
+                </button>
+                <div class="grid w-full grid-cols-2 gap-2.5">
+                    <button type="button" id="retryBtn" class="game-btn rounded-2xl py-3 text-sm font-black text-slate-950 sm:text-base">
+                        再玩一次
+                    </button>
+                    <button type="button" id="returnMapBtn" class="glass-panel rounded-2xl py-3 text-sm font-bold text-teal-100 transition hover:bg-slate-800/80 cursor-pointer sm:text-base">
+                        返回地圖
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (() => {
+            'use strict';
+
+            // ==========================================
+            // 1. 六個冰島環島關卡（各有獨特機制與天氣）
+            // ==========================================
+            const STAGES = [
+                {
+                    id: 1,
+                    name: '雷克雅維克',
+                    enName: 'Reykjavík',
+                    tagline: '暖身極光夜',
+                    desc: '溫柔的極光與豐富道具，熟悉走位並體驗冰晶護盾、鮮魚補血與極光衝刺！',
+                    tags: ['✨ 溫和極光', '🎁 道具豐富'],
+                    leftPct: 26, topPct: 68,
+                    targetTime: 25,
+                    stars: '★',
+                    rockInterval: 1.05,
+                    rockSpeedMult: 0.90,
+                    windForce: 0,
+                    windGusts: false,
+                    icicleInterval: 0,
+                    emberChance: 0,
+                    snowCount: 0,
+                    dualVolcano: false,
+                    powerupInterval: 6.2,
+                    eruptionFreq: 11.5,
+                    theme: { skyTop: '#081229', skyMid: '#132a4c', skyBot: '#1d4069', aurora1: 'rgba(45, 212, 191, 0.28)', aurora2: 'rgba(168, 85, 247, 0.22)', mt: '#182f52' }
+                },
+                {
+                    id: 2,
+                    name: '維克黑沙灘',
+                    enName: 'Vík',
+                    tagline: '陣風與加速岩雨',
+                    desc: '黑沙灘不時吹起陣陣側風，火山玄武岩與熔岩碎石下落速度也加快囉！',
+                    tags: ['💨 陣風干擾', '🪨 加速碎石'],
+                    leftPct: 46, topPct: 82,
+                    targetTime: 30,
+                    stars: '★★',
+                    rockInterval: 0.84,
+                    rockSpeedMult: 1.08,
+                    windForce: 26,
+                    windGusts: true,
+                    icicleInterval: 0,
+                    emberChance: 0.10,
+                    snowCount: 14,
+                    dualVolcano: false,
+                    powerupInterval: 7.0,
+                    eruptionFreq: 9.2,
+                    theme: { skyTop: '#160d18', skyMid: '#2b1824', skyBot: '#3d2224', aurora1: 'rgba(251, 146, 60, 0.25)', aurora2: 'rgba(244, 63, 94, 0.18)', mt: '#1f1722' }
+                },
+                {
+                    id: 3,
+                    name: '赫本冰川',
+                    enName: 'Höfn',
+                    tagline: '暴風雪冰柱來襲',
+                    desc: '冰川地帶出現鋒利的「暴風雪冰柱」，會從左右邊緣箭頭預警後高速橫飛！',
+                    tags: ['🧊 水平冰柱', '❄️ 冰川藍光'],
+                    leftPct: 73, topPct: 69,
+                    targetTime: 35,
+                    stars: '★★★',
+                    rockInterval: 0.78,
+                    rockSpeedMult: 1.15,
+                    windForce: -42,
+                    windGusts: true,
+                    icicleInterval: 3.8,
+                    emberChance: 0.12,
+                    snowCount: 38,
+                    dualVolcano: false,
+                    powerupInterval: 7.2,
+                    eruptionFreq: 8.5,
+                    theme: { skyTop: '#05192e', skyMid: '#0c3556', skyBot: '#164e63', aurora1: 'rgba(56, 189, 248, 0.34)', aurora2: 'rgba(103, 232, 249, 0.26)', mt: '#163a52' }
+                },
+                {
+                    id: 4,
+                    name: '埃伊爾斯塔濟',
+                    enName: 'Egilsstaðir',
+                    tagline: '分裂餘燼彈',
+                    desc: '會發出橙光脈衝的「餘燼彈」將在空中分裂成兩顆高速小碎石，務必提早避開！',
+                    tags: ['💥 分裂餘燼彈', '🌫 流動極光'],
+                    leftPct: 82, topPct: 44,
+                    targetTime: 40,
+                    stars: '★★★★',
+                    rockInterval: 0.68,
+                    rockSpeedMult: 1.24,
+                    windForce: 32,
+                    windGusts: false,
+                    icicleInterval: 4.2,
+                    emberChance: 0.38,
+                    snowCount: 24,
+                    dualVolcano: false,
+                    powerupInterval: 7.0,
+                    eruptionFreq: 7.6,
+                    theme: { skyTop: '#0a1926', skyMid: '#12333f', skyBot: '#1d4a50', aurora1: 'rgba(52, 211, 153, 0.34)', aurora2: 'rgba(167, 139, 250, 0.24)', mt: '#17363d' }
+                },
+                {
+                    id: 5,
+                    name: '阿克雷里',
+                    enName: 'Akureyri',
+                    tagline: '暴風雪與雙火山柱',
+                    desc: '北國暴風雪降臨，伴隨雙火山預警光柱、陣風與冰柱交錯夾擊。',
+                    tags: ['🌨 大風雪', '🌋 雙火山柱', '🧊 冰柱'],
+                    leftPct: 53, topPct: 28,
+                    targetTime: 45,
+                    stars: '★★★★★',
+                    rockInterval: 0.56,
+                    rockSpeedMult: 1.32,
+                    windForce: -64,
+                    windGusts: true,
+                    icicleInterval: 3.1,
+                    emberChance: 0.32,
+                    snowCount: 72,
+                    dualVolcano: true,
+                    powerupInterval: 6.8,
+                    eruptionFreq: 6.8,
+                    theme: { skyTop: '#080e2b', skyMid: '#1a1b4b', skyBot: '#134e4a', aurora1: 'rgba(52, 211, 153, 0.38)', aurora2: 'rgba(192, 132, 252, 0.32)', mt: '#192247' }
+                },
+                {
+                    id: 6,
+                    name: '伊薩菲厄澤',
+                    enName: 'Ísafjörður',
+                    tagline: '極光火山風暴',
+                    desc: '終極環島最終戰！所有威脅全面集結，善用極光衝刺與連擊突破風暴吧！',
+                    tags: ['🌋 雙火山', '💥 餘燼彈', '🧊 冰柱', '🌨 風暴'],
+                    leftPct: 22, topPct: 20,
+                    targetTime: 50,
+                    stars: '★★★★★★',
+                    rockInterval: 0.48,
+                    rockSpeedMult: 1.44,
+                    windForce: 70,
+                    windGusts: true,
+                    icicleInterval: 2.6,
+                    emberChance: 0.42,
+                    snowCount: 88,
+                    dualVolcano: true,
+                    powerupInterval: 6.4,
+                    eruptionFreq: 5.8,
+                    theme: { skyTop: '#09091f', skyMid: '#261447', skyBot: '#0f2942', aurora1: 'rgba(45, 212, 191, 0.40)', aurora2: 'rgba(244, 114, 182, 0.32)', mt: '#1d1636' }
+                }
+            ];
+
+            // ==========================================
+            // 2. localStorage 存檔管理
+            // ==========================================
+            const STORAGE_KEY = 'iceland_seagull_ringroad_v3';
+            let saveData = { unlocked: 1, unlockAll: false, stages: {} };
+
+            function loadSave() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        saveData = {
+                            unlocked: parsed.unlocked || 1,
+                            unlockAll: !!parsed.unlockAll,
+                            stages: parsed.stages || {}
+                        };
+                    }
+                } catch (_) {}
+            }
+
+            function persistSave() {
+                try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData)); } catch (_) {}
+            }
+
+            function isStageUnlocked(id) { return saveData.unlockAll || id <= saveData.unlocked; }
+            function getStageRecord(id) { return saveData.stages[id] || { cleared: false, best: 0 }; }
+
+            loadSave();
+
+            // ==========================================
+            // 3. DOM 參照與狀態
+            // ==========================================
+            const canvas = document.getElementById('gameCanvas');
+            const ctx = canvas.getContext('2d');
+
+            const mapScreen = document.getElementById('mapScreen');
+            const routesLayer = document.getElementById('routesLayer');
+            const nodesLayer = document.getElementById('nodesLayer');
+            const mapSeagullMarker = document.getElementById('mapSeagullMarker');
+            const unlockAllBtn = document.getElementById('unlockAllBtn');
+            const unlockAllIcon = document.getElementById('unlockAllIcon');
+            const unlockAllText = document.getElementById('unlockAllText');
+            const resetProgressBtn = document.getElementById('resetProgressBtn');
+            const progressCount = document.getElementById('progressCount');
+
+            const levelCard = document.getElementById('levelCard');
+            const closeCardBtn = document.getElementById('closeCardBtn');
+            const cardStageBadge = document.getElementById('cardStageBadge');
+            const cardDifficulty = document.getElementById('cardDifficulty');
+            const cardClearedBadge = document.getElementById('cardClearedBadge');
+            const cardTitle = document.getElementById('cardTitle');
+            const cardSubtitle = document.getElementById('cardSubtitle');
+            const cardDesc = document.getElementById('cardDesc');
+            const cardTags = document.getElementById('cardTags');
+            const cardTarget = document.getElementById('cardTarget');
+            const cardBest = document.getElementById('cardBest');
+            const cardStartBtn = document.getElementById('cardStartBtn');
+
+            const hud = document.getElementById('hud');
+            const backToMapBtn = document.getElementById('backToMapBtn');
+            const pauseBtn = document.getElementById('pauseBtn');
+            const pauseIcon = document.getElementById('pauseIcon');
+            const pauseOverlay = document.getElementById('pauseOverlay');
+            const resumeBtn = document.getElementById('resumeBtn');
+            const pauseRestartBtn = document.getElementById('pauseRestartBtn');
+            const pauseMapBtn = document.getElementById('pauseMapBtn');
+
+            const heartsContainer = document.getElementById('heartsContainer');
+            const hudStageName = document.getElementById('hudStageName');
+            const activeShieldBadge = document.getElementById('activeShieldBadge');
+            const activeDashBadge = document.getElementById('activeDashBadge');
+            const dashTimeText = document.getElementById('dashTimeText');
+            const comboBadge = document.getElementById('comboBadge');
+            const comboText = document.getElementById('comboText');
+            const timeLeftValue = document.getElementById('timeLeftValue');
+            const progressBar = document.getElementById('progressBar');
+            const scoreValue = document.getElementById('scoreValue');
+            const eruptionWarning = document.getElementById('eruptionWarning');
+
+            const resultScreen = document.getElementById('resultScreen');
+            const resultIcon = document.getElementById('resultIcon');
+            const resultTitle = document.getElementById('resultTitle');
+            const resultSubtitle = document.getElementById('resultSubtitle');
+            const newRecordBadge = document.getElementById('newRecordBadge');
+            const finalTime = document.getElementById('finalTime');
+            const finalScore = document.getElementById('finalScore');
+            const finalBestScore = document.getElementById('finalBestScore');
+            const nextStageBtn = document.getElementById('nextStageBtn');
+            const retryBtn = document.getElementById('retryBtn');
+            const returnMapBtn = document.getElementById('returnMapBtn');
+
+            const muteBtns = [document.getElementById('muteBtnMap'), document.getElementById('muteBtnGame')];
+
+            let width = window.innerWidth;
+            let height = window.innerHeight;
+            let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            let gameState = 'map'; // 'map' | 'playing' | 'paused' | 'victory' | 'gameover'
+            let currentStage = STAGES[0];
+            let selectedStageId = Math.min(saveData.unlocked, STAGES.length);
+            let cardVisible = false;
+
+            let elapsedTime = 0;
+            let score = 0;
+            let lives = 3;
+            let screenShake = 0;
+            let globalTime = 0;
+
+            let hasIceShield = false;
+            let dashTimer = 0;
+            let comboCount = 0;
+            let comboTimer = 0;
+
+            let rockSpawnTimer = 0;
+            let shardSpawnTimer = 0;
+            let powerupSpawnTimer = 0;
+            let icicleSpawnTimer = 0;
+            let eruptionCooldown = 9;
+            let eruptionActiveTimer = 0;
+            let warningTimer = 0;
+
+            const player = {
+                x: width * 0.35,
+                y: height * 0.42,
+                radius: 17,
+                invincibleTimer: 0,
+                wingPhase: 0,
+                tilt: 0,
+                targetX: null,
+                targetY: null,
+                mood: 'normal',
+                moodTimer: 0,
+                scarfWave: 0
+            };
+
+            const stars = [];
+            const snowflakes = [];
+            const smokePuffs = [];
+            const rocks = [];
+            const icicles = [];
+            const icicleWarnings = [];
+            const shards = [];
+            const powerups = [];
+            const particles = [];
+            const dashTrail = [];
+            const floatingTexts = [];
+
+            // ==========================================
+            // 4. Web Audio API 合成音效
+            // ==========================================
+            let audioCtx = null;
+            let isMuted = false;
+
+            function ensureAudio() {
+                if (!audioCtx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (AC) audioCtx = new AC();
+                }
+                if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+            }
+
+            function playTone(freqStart, freqEnd, dur, type = 'sine', vol = 0.12) {
+                if (isMuted || !audioCtx) return;
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freqStart, now);
+                if (freqEnd !== freqStart) osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + dur);
+                gain.gain.setValueAtTime(vol, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + dur + 0.02);
+            }
+
+            function playClickTone() { playTone(520, 760, 0.1, 'sine', 0.08); }
+            function playCollectSound(combo) {
+                const boost = Math.min(combo, 8) * 55;
+                playTone(640 + boost, 1180 + boost, 0.18, 'sine', 0.13);
+            }
+            function playShieldPickupSound() {
+                playTone(480, 960, 0.16, 'triangle', 0.14);
+                setTimeout(() => playTone(720, 1280, 0.2, 'sine', 0.1), 70);
+            }
+            function playShieldBreakSound() { playTone(1050, 260, 0.26, 'sawtooth', 0.11); }
+            function playFishHealSound() {
+                playTone(523, 659, 0.12, 'triangle', 0.14);
+                setTimeout(() => playTone(659, 880, 0.2, 'triangle', 0.14), 90);
+            }
+            function playDashWhooshSound() { playTone(280, 880, 0.32, 'sine', 0.14); }
+            function playEmberSplitSound() { playTone(220, 95, 0.22, 'square', 0.09); }
+            function playHitSound() { playTone(185, 48, 0.28, 'triangle', 0.22); }
+
+            function playVolcanoRumble() {
+                if (isMuted || !audioCtx) return;
+                const now = audioCtx.currentTime;
+                const bufferSize = audioCtx.sampleRate * 0.65;
+                const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * 0.45;
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = buffer;
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(190, now);
+                filter.frequency.linearRampToValueAtTime(85, now + 0.65);
+                const gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.linearRampToValueAtTime(0.18, now + 0.12);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(audioCtx.destination);
+                noise.start(now);
+                noise.stop(now + 0.67);
+            }
+
+            function playVictoryChord() {
+                if (isMuted || !audioCtx) return;
+                const now = audioCtx.currentTime;
+                [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.08);
+                    gain.gain.setValueAtTime(0.001, now + i * 0.08);
+                    gain.gain.linearRampToValueAtTime(0.12, now + i * 0.08 + 0.05);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.65);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now + i * 0.08);
+                    osc.stop(now + i * 0.08 + 0.68);
+                });
+            }
+
+            function syncMuteIcons() {
+                document.querySelectorAll('.soundOnSvg').forEach(el => el.classList.toggle('hidden', isMuted));
+                document.querySelectorAll('.soundOffSvg').forEach(el => el.classList.toggle('hidden', !isMuted));
+            }
+            muteBtns.forEach(btn => btn.addEventListener('click', () => {
+                ensureAudio();
+                isMuted = !isMuted;
+                syncMuteIcons();
+            }));
+
+            // ==========================================
+            // 5. 渲染 SVG 路線與原生 HTML 關卡按鈕
+            // ==========================================
+            function makeRoutePath(a, b) {
+                const ax = (a.leftPct / 100) * 960;
+                const ay = (a.topPct / 100) * 600;
+                const bx = (b.leftPct / 100) * 960;
+                const by = (b.topPct / 100) * 600;
+                const mx = (ax + bx) / 2;
+                const my = (ay + by) / 2;
+                const dx = bx - ax;
+                const dy = by - ay;
+                return `M ${ax} ${ay} Q ${mx - dy * 0.14} ${my + dx * 0.14} ${bx} ${by}`;
+            }
+
+            function renderMap() {
+                const svgNS = 'http://www.w3.org/2000/svg';
+                routesLayer.innerHTML = '';
+                nodesLayer.innerHTML = '';
+
+                let clearedCount = 0;
+                STAGES.forEach(s => { if (getStageRecord(s.id).cleared) clearedCount++; });
+                progressCount.textContent = `${clearedCount} / ${STAGES.length}`;
+                unlockAllIcon.textContent = saveData.unlockAll ? '✅' : '🔓';
+                unlockAllText.textContent = saveData.unlockAll ? '已解鎖全部' : '解鎖全部';
+
+                for (let i = 0; i < STAGES.length - 1; i++) {
+                    const a = STAGES[i];
+                    const b = STAGES[i + 1];
+                    const aCleared = getStageRecord(a.id).cleared;
+                    const bUnlocked = isStageUnlocked(b.id);
+
+                    const path = document.createElementNS(svgNS, 'path');
+                    path.setAttribute('d', makeRoutePath(a, b));
+                    path.setAttribute('fill', 'none');
+                    path.setAttribute('stroke-linecap', 'round');
+
+                    if (aCleared) {
+                        path.setAttribute('stroke', '#fbbf24');
+                        path.setAttribute('stroke-width', '4.5');
+                        path.setAttribute('stroke-dasharray', '9 7');
+                        path.setAttribute('filter', 'url(#routeGlow)');
+                        path.classList.add('route-active');
+                    } else if (bUnlocked) {
+                        path.setAttribute('stroke', '#2dd4bf');
+                        path.setAttribute('stroke-width', '3.5');
+                        path.setAttribute('stroke-dasharray', '8 8');
+                        path.setAttribute('filter', 'url(#routeGlow)');
+                        path.classList.add('route-active');
+                    } else {
+                        path.setAttribute('stroke', 'rgba(148,163,184,0.4)');
+                        path.setAttribute('stroke-width', '2.5');
+                        path.setAttribute('stroke-dasharray', '6 9');
+                    }
+                    routesLayer.appendChild(path);
+                }
+
+                STAGES.forEach(stage => {
+                    const unlocked = isStageUnlocked(stage.id);
+                    const record = getStageRecord(stage.id);
+                    const isSelected = selectedStageId === stage.id;
+
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = `stage-node ${unlocked ? '' : 'locked'} ${isSelected ? 'selected' : ''}`;
+                    btn.style.left = `${stage.leftPct}%`;
+                    btn.style.top = `${stage.topPct}%`;
+                    btn.setAttribute('aria-label', `第 ${stage.id} 關 ${stage.name}`);
+
+                    const circle = document.createElement('div');
+                    circle.className = 'node-circle';
+                    if (record.cleared) {
+                        circle.style.background = 'linear-gradient(135deg, #fde047, #f59e0b)';
+                        circle.style.border = '3px solid #fef9c3';
+                        circle.style.color = '#0f172a';
+                    } else if (unlocked) {
+                        circle.style.background = 'linear-gradient(135deg, #2dd4bf, #0f766e)';
+                        circle.style.border = '3px solid #99f6e4';
+                        circle.style.color = '#f0fdfa';
+                    } else {
+                        circle.style.background = '#1e293b';
+                        circle.style.border = '2.5px solid #475569';
+                        circle.style.color = '#94a3b8';
+                    }
+                    circle.textContent = unlocked ? String(stage.id) : '🔒';
+
+                    if (unlocked && (isSelected || !record.cleared)) {
+                        const pulse = document.createElement('span');
+                        pulse.className = 'pulse-ring';
+                        pulse.style.background = record.cleared ? 'rgba(251, 191, 36, 0.36)' : 'rgba(45, 212, 191, 0.38)';
+                        circle.appendChild(pulse);
+                    }
+
+                    const label = document.createElement('span');
+                    label.className = 'node-label';
+                    label.style.color = unlocked ? '#f8fafc' : '#94a3b8';
+                    label.textContent = `${stage.id}. ${stage.name}`;
+
+                    btn.appendChild(circle);
+                    btn.appendChild(label);
+
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        ensureAudio();
+                        if (!unlocked) return;
+                        playClickTone();
+                        if (selectedStageId === stage.id && cardVisible) {
+                            startStage(stage);
+                            return;
+                        }
+                        selectedStageId = stage.id;
+                        renderMap();
+                        openLevelCard(stage);
+                    });
+
+                    btn.addEventListener('dblclick', (e) => {
+                        e.stopPropagation();
+                        ensureAudio();
+                        if (!unlocked) return;
+                        startStage(stage);
+                    });
+
+                    nodesLayer.appendChild(btn);
+                });
+
+                const activeStage = STAGES.find(s => s.id === selectedStageId) || STAGES[0];
+                mapSeagullMarker.style.left = `${activeStage.leftPct}%`;
+                mapSeagullMarker.style.top = `${activeStage.topPct}%`;
+            }
+
+            function openLevelCard(stage) {
+                const record = getStageRecord(stage.id);
+                cardStageBadge.textContent = `第 ${stage.id} 關`;
+                cardDifficulty.textContent = stage.stars;
+                cardClearedBadge.classList.toggle('hidden', !record.cleared);
+                cardTitle.textContent = stage.name;
+                cardSubtitle.textContent = `${stage.enName} · ${stage.tagline}`;
+                cardDesc.textContent = stage.desc;
+                cardTags.innerHTML = '';
+                stage.tags.forEach(t => {
+                    const span = document.createElement('span');
+                    span.className = 'rounded-full bg-slate-800/85 px-2.5 py-0.5 text-[11px] font-bold text-teal-200 ring-1 ring-white/10';
+                    span.textContent = t;
+                    cardTags.appendChild(span);
+                });
+                cardTarget.textContent = `${stage.targetTime} 秒`;
+                cardBest.textContent = record.best;
+                levelCard.classList.remove('hidden');
+                cardVisible = true;
+            }
+
+            function closeLevelCard() {
+                levelCard.classList.add('hidden');
+                cardVisible = false;
+            }
+
+            closeCardBtn.addEventListener('click', closeLevelCard);
+            unlockAllBtn.addEventListener('click', () => {
+                ensureAudio();
+                playClickTone();
+                saveData.unlockAll = !saveData.unlockAll;
+                persistSave();
+                renderMap();
+            });
+            resetProgressBtn.addEventListener('click', () => {
+                ensureAudio();
+                playClickTone();
+                saveData = { unlocked: 1, unlockAll: false, stages: {} };
+                selectedStageId = 1;
+                persistSave();
+                closeLevelCard();
+                renderMap();
+            });
+            cardStartBtn.addEventListener('click', () => {
+                startStage(STAGES.find(s => s.id === selectedStageId) || STAGES[0]);
+            });
+
+            // ==========================================
+            // 6. 畫布與環境粒子初始化
+            // ==========================================
+            function resizeCanvas() {
+                width = window.innerWidth;
+                height = window.innerHeight;
+                dpr = Math.min(window.devicePixelRatio || 1, 2);
+                canvas.width = Math.floor(width * dpr);
+                canvas.height = Math.floor(height * dpr);
+                canvas.style.width = `${width}px`;
+                canvas.style.height = `${height}px`;
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                if (stars.length === 0) initStars();
+                player.x = Math.min(Math.max(player.x, player.radius + 10), width - player.radius - 10);
+                player.y = Math.min(Math.max(player.y, player.radius + 10), height - player.radius - 10);
+            }
+
+            function initStars() {
+                stars.length = 0;
+                const count = Math.min(95, Math.floor((width * height) / 13000));
+                for (let i = 0; i < count; i++) {
+                    stars.push({
+                        x: Math.random() * width,
+                        y: Math.random() * height * 0.72,
+                        r: Math.random() * 1.6 + 0.4,
+                        phase: Math.random() * Math.PI * 2,
+                        speed: Math.random() * 1.5 + 0.5
+                    });
+                }
+            }
+
+            function initSnow(count) {
+                snowflakes.length = 0;
+                for (let i = 0; i < count; i++) {
+                    snowflakes.push({
+                        x: Math.random() * width,
+                        y: Math.random() * height,
+                        r: 1.2 + Math.random() * 2.6,
+                        vy: 38 + Math.random() * 68,
+                        sway: Math.random() * Math.PI * 2
+                    });
+                }
+            }
+
+            function renderHearts() {
+                heartsContainer.innerHTML = '';
+                for (let i = 0; i < 3; i++) {
+                    const span = document.createElement('span');
+                    span.className = `text-lg sm:text-xl transition-all duration-300 ${i < lives ? 'scale-100 opacity-100' : 'scale-75 opacity-25 grayscale'}`;
+                    span.textContent = '❤️';
+                    heartsContainer.appendChild(span);
+                }
+            }
+
+            function syncStatusBadges() {
+                activeShieldBadge.classList.toggle('hidden', !hasIceShield);
+                activeShieldBadge.classList.toggle('flex', hasIceShield);
+
+                const dashActive = dashTimer > 0;
+                activeDashBadge.classList.toggle('hidden', !dashActive);
+                activeDashBadge.classList.toggle('flex', dashActive);
+                if (dashActive) dashTimeText.textContent = `${dashTimer.toFixed(1)}s`;
+
+                const showCombo = comboCount >= 2 && comboTimer > 0;
+                comboBadge.classList.toggle('hidden', !showCombo);
+                comboBadge.classList.toggle('flex', showCombo);
+                if (showCombo) comboText.textContent = `x${comboCount} Combo`;
+            }
+
+            // ==========================================
+            // 7. 鍵盤 / 滑鼠 / 觸控操作
+            // ==========================================
+            const keys = {};
+            let usingPointer = false;
+            let lastTouchX = null;
+            let lastTouchY = null;
+
+            window.addEventListener('keydown', (e) => {
+                keys[e.code] = true;
+                if (e.code === 'KeyP' || e.code === 'Escape') {
+                    if (gameState === 'playing' || gameState === 'paused') togglePause();
+                }
+                if (gameState === 'playing' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+                    e.preventDefault();
+                }
+            });
+            window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+            window.addEventListener('mousemove', (e) => {
+                if (gameState !== 'playing') return;
+                usingPointer = true;
+                player.targetX = e.clientX;
+                player.targetY = e.clientY;
+            });
+
+            window.addEventListener('touchstart', (e) => {
+                if (gameState !== 'playing') return;
+                ensureAudio();
+                const t = e.touches[0];
+                lastTouchX = t.clientX;
+                lastTouchY = t.clientY;
+                player.targetX = null;
+                player.targetY = null;
+            }, { passive: true });
+
+            window.addEventListener('touchmove', (e) => {
+                if (gameState !== 'playing') return;
+                e.preventDefault();
+                const t = e.touches[0];
+                if (lastTouchX !== null && lastTouchY !== null) {
+                    const dx = t.clientX - lastTouchX;
+                    const dy = t.clientY - lastTouchY;
+                    player.x += dx * 1.15;
+                    player.y += dy * 1.15;
+                    player.tilt = Math.max(-0.35, Math.min(0.35, dx * 0.015));
+                }
+                lastTouchX = t.clientX;
+                lastTouchY = t.clientY;
+            }, { passive: false });
+
+            window.addEventListener('touchend', () => {
+                lastTouchX = null;
+                lastTouchY = null;
+            }, { passive: true });
+
+            // ==========================================
+            // 8. 暫停、開始、結算與返回地圖
+            // ==========================================
+            function togglePause() {
+                if (gameState === 'playing') {
+                    gameState = 'paused';
+                    pauseIcon.textContent = '▶';
+                    pauseOverlay.classList.remove('hidden');
+                    pauseOverlay.classList.add('flex');
+                } else if (gameState === 'paused') {
+                    gameState = 'playing';
+                    pauseIcon.textContent = '⏸';
+                    pauseOverlay.classList.add('hidden');
+                    pauseOverlay.classList.remove('flex');
+                    lastTime = performance.now();
+                }
+            }
+
+            pauseBtn.addEventListener('click', togglePause);
+            resumeBtn.addEventListener('click', togglePause);
+            pauseRestartBtn.addEventListener('click', () => startStage(currentStage));
+            pauseMapBtn.addEventListener('click', returnToMap);
+
+            function startStage(stage) {
+                ensureAudio();
+                currentStage = stage;
+                selectedStageId = stage.id;
+                gameState = 'playing';
+
+                elapsedTime = 0;
+                score = 0;
+                lives = 3;
+                hasIceShield = false;
+                dashTimer = 0;
+                comboCount = 0;
+                comboTimer = 0;
+                screenShake = 0;
+
+                rockSpawnTimer = 0.6;
+                shardSpawnTimer = 1.1;
+                powerupSpawnTimer = 3.2;
+                icicleSpawnTimer = stage.icicleInterval > 0 ? 2.6 : 999;
+                eruptionCooldown = stage.eruptionFreq;
+                eruptionActiveTimer = 0;
+                warningTimer = 0;
+
+                rocks.length = 0;
+                icicles.length = 0;
+                icicleWarnings.length = 0;
+                shards.length = 0;
+                powerups.length = 0;
+                particles.length = 0;
+                dashTrail.length = 0;
+                floatingTexts.length = 0;
+                initSnow(stage.snowCount);
+
+                player.x = width * 0.35;
+                player.y = height * 0.42;
+                player.invincibleTimer = 0;
+                player.targetX = null;
+                player.targetY = null;
+                player.mood = 'normal';
+                player.moodTimer = 0;
+
+                hudStageName.textContent = `${stage.id}. ${stage.name}`;
+                timeLeftValue.textContent = `${stage.targetTime.toFixed(1)}s`;
+                progressBar.style.width = '0%';
+                scoreValue.textContent = '0';
+                pauseIcon.textContent = '⏸';
+                renderHearts();
+                syncStatusBadges();
+
+                mapScreen.classList.add('hidden');
+                closeLevelCard();
+                pauseOverlay.classList.add('hidden');
+                pauseOverlay.classList.remove('flex');
+                resultScreen.classList.add('hidden');
+                resultScreen.classList.remove('flex');
+                hud.classList.remove('hidden');
+                hud.classList.add('flex');
+                eruptionWarning.classList.add('hidden');
+            }
+
+            function returnToMap() {
+                gameState = 'map';
+                hud.classList.add('hidden');
+                hud.classList.remove('flex');
+                pauseOverlay.classList.add('hidden');
+                pauseOverlay.classList.remove('flex');
+                resultScreen.classList.add('hidden');
+                resultScreen.classList.remove('flex');
+                eruptionWarning.classList.add('hidden');
+                mapScreen.classList.remove('hidden');
+                renderMap();
+            }
+
+            function finishStage(isVictory) {
+                gameState = isVictory ? 'victory' : 'gameover';
+                eruptionWarning.classList.add('hidden');
+
+                const roundedScore = Math.floor(score + (isVictory ? 200 : 0));
+                const prev = getStageRecord(currentStage.id);
+                const isNewRecord = roundedScore > prev.best;
+
+                saveData.stages[currentStage.id] = {
+                    cleared: prev.cleared || isVictory,
+                    best: Math.max(prev.best, roundedScore)
+                };
+
+                if (isVictory) {
+                    player.mood = 'happy';
+                    player.moodTimer = 999;
+                    playVictoryChord();
+                    spawnCuteEmoteParticles(player.x, player.y, 16);
+                    if (currentStage.id < STAGES.length) {
+                        saveData.unlocked = Math.max(saveData.unlocked, currentStage.id + 1);
+                    }
+                } else {
+                    player.mood = 'dizzy';
+                    player.moodTimer = 999;
+                }
+                persistSave();
+
+                resultIcon.textContent = isVictory ? '🎉' : '🕊️';
+                resultTitle.textContent = isVictory
+                    ? (currentStage.id === STAGES.length ? '恭喜完成冰島環島！' : '關卡突破！')
+                    : '飛翔中斷';
+                resultSubtitle.textContent = `${currentStage.name} · ${currentStage.tagline}`;
+                finalTime.textContent = `${elapsedTime.toFixed(1)}s`;
+                finalScore.textContent = roundedScore;
+                finalBestScore.textContent = saveData.stages[currentStage.id].best;
+                newRecordBadge.classList.toggle('hidden', !isNewRecord);
+
+                const hasNext = isVictory && currentStage.id < STAGES.length;
+                nextStageBtn.classList.toggle('hidden', !hasNext);
+
+                resultScreen.classList.remove('hidden');
+                resultScreen.classList.add('flex');
+            }
+
+            backToMapBtn.addEventListener('click', returnToMap);
+            returnMapBtn.addEventListener('click', returnToMap);
+            retryBtn.addEventListener('click', () => startStage(currentStage));
+            nextStageBtn.addEventListener('click', () => {
+                const next = STAGES.find(s => s.id === currentStage.id + 1);
+                if (next) startStage(next);
+            });
+
+            // ==========================================
+            // 9. 生成多樣威脅、道具、粒子與浮動文字
+            // ==========================================
+            function getVolcanoMouths() {
+                const list = [{ x: width * 0.72, y: height - Math.min(height * 0.27, 210) }];
+                if (currentStage.dualVolcano) {
+                    list.push({ x: width * 0.26, y: height - Math.min(height * 0.23, 180) });
+                }
+                return list;
+            }
+
+            function spawnFloatingText(x, y, text, color = '#fef08a', size = 16) {
+                floatingTexts.push({ x, y, text, color, size, life: 0.95, maxLife: 0.95, vy: -52 });
+            }
+
+            function spawnRock(isBurst = false) {
+                const mouths = getVolcanoMouths();
+                const mouth = mouths[Math.floor(Math.random() * mouths.length)];
+                const speedMult = currentStage.rockSpeedMult;
+                const isEmber = !isBurst && Math.random() < currentStage.emberChance;
+                let x, y, vx, vy, gravity;
+
+                if (isEmber || Math.random() < 0.56 || isBurst) {
+                    x = mouth.x + (Math.random() - 0.5) * 40;
+                    y = mouth.y + 6;
+                    const angle = -Math.PI * (0.42 + Math.random() * 0.44);
+                    const speed = (isBurst ? 350 : 275) * speedMult + Math.random() * 130;
+                    vx = Math.cos(angle) * speed * (mouth.x < width * 0.5 ? -0.82 : 0.82);
+                    vy = Math.sin(angle) * speed;
+                    gravity = isEmber ? 175 : 210 + Math.random() * 75;
+                } else {
+                    x = Math.random() * width;
+                    y = -25;
+                    vx = (Math.random() - 0.5) * 120 + currentStage.windForce * 0.9;
+                    vy = (170 + Math.random() * 115) * speedMult;
+                    gravity = 55;
+                }
+
+                const radius = isEmber ? 16 : 12 + Math.random() * 12;
+                const vertices = [];
+                for (let i = 0; i < 7; i++) {
+                    const a = (Math.PI * 2 * i) / 7;
+                    const r = radius * (0.76 + Math.random() * 0.36);
+                    vertices.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+                }
+
+                rocks.push({
+                    x, y, vx, vy, gravity, radius,
+                    rotation: Math.random() * Math.PI * 2,
+                    rotSpeed: (Math.random() - 0.5) * 5,
+                    vertices,
+                    kind: isEmber ? 'ember' : (Math.random() < 0.55 ? 'lava' : 'basalt'),
+                    fuse: isEmber ? 1.55 + Math.random() * 0.5 : 0
+                });
+            }
+
+            function spawnIcicleWarning() {
+                const fromLeft = Math.random() < 0.5;
+                const y = 92 + Math.random() * (height - 170);
+                icicleWarnings.push({ fromLeft, y, timer: 1.15 });
+            }
+
+            function spawnIcicle(fromLeft, y) {
+                const speed = (390 + Math.random() * 110) * Math.min(1.3, currentStage.rockSpeedMult);
+                icicles.push({
+                    x: fromLeft ? -45 : width + 45,
+                    y,
+                    vx: fromLeft ? speed : -speed,
+                    length: 52,
+                    thickness: 11,
+                    fromLeft
+                });
+            }
+
+            function spawnShard() {
+                shards.push({
+                    x: 42 + Math.random() * (width - 84),
+                    y: -25,
+                    vy: 90 + Math.random() * 52,
+                    swayPhase: Math.random() * Math.PI * 2,
+                    swayAmp: 22 + Math.random() * 24,
+                    radius: 13,
+                    pulse: Math.random() * Math.PI * 2
+                });
+            }
+
+            function spawnPowerup() {
+                const types = ['shield', 'fish', 'dash'];
+                const type = types[Math.floor(Math.random() * types.length)];
+                powerups.push({
+                    type,
+                    x: 52 + Math.random() * (width - 104),
+                    y: -32,
+                    vy: 76 + Math.random() * 26,
+                    swayPhase: Math.random() * Math.PI * 2,
+                    radius: 18
+                });
+            }
+
+            function spawnParticles(x, y, color, count, speedScale = 1, sizeScale = 1) {
+                for (let i = 0; i < count; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = (40 + Math.random() * 140) * speedScale;
+                    particles.push({
+                        x, y,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        life: 0.45 + Math.random() * 0.45,
+                        maxLife: 0.9,
+                        size: (2 + Math.random() * 3.5) * sizeScale,
+                        color,
+                        shape: 'circle'
+                    });
+                }
+            }
+
+            function spawnCuteEmoteParticles(x, y, count = 4) {
+                const palette = [
+                    { shape: 'heart', color: '#fda4af', size: 7.5 },
+                    { shape: 'star', color: '#fef08a', size: 6.5 },
+                    { shape: 'heart', color: '#f9a8d4', size: 6.5 },
+                    { shape: 'star', color: '#5eead4', size: 6.5 }
+                ];
+                for (let i = 0; i < count; i++) {
+                    const em = palette[i % palette.length];
+                    particles.push({
+                        x: x + (Math.random() - 0.5) * 26,
+                        y: y - 8 + (Math.random() - 0.5) * 14,
+                        vx: (Math.random() - 0.5) * 90,
+                        vy: -(55 + Math.random() * 60),
+                        life: 0.9,
+                        maxLife: 0.9,
+                        size: em.size,
+                        color: em.color,
+                        shape: em.shape
+                    });
+                }
+            }
+
+            // ==========================================
+            // 10. 繪製極光背景、火山、暴風雪、海鷗與物件
+            // ==========================================
+            function drawSkyAndAurora() {
+                const t = currentStage.theme;
+                const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+                skyGrad.addColorStop(0, t.skyTop);
+                skyGrad.addColorStop(0.55, t.skyMid);
+                skyGrad.addColorStop(1, t.skyBot);
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, 0, width, height);
+
+                for (const s of stars) {
+                    const alpha = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(globalTime * s.speed + s.phase));
+                    ctx.fillStyle = `rgba(226, 232, 240, ${alpha})`;
+                    ctx.beginPath();
+                    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.save();
+                ctx.globalCompositeOperation = 'screen';
+                const bands = [
+                    { yBase: height * 0.22, amp: 38, freq: 0.004, speed: 0.45, color: t.aurora1, h: 120 },
+                    { yBase: height * 0.30, amp: 28, freq: 0.0055, speed: -0.35, color: t.aurora2, h: 100 }
+                ];
+                for (const b of bands) {
+                    ctx.beginPath();
+                    ctx.moveTo(0, b.yBase);
+                    for (let x = 0; x <= width + 30; x += 30) {
+                        ctx.lineTo(x, b.yBase + Math.sin(x * b.freq + globalTime * b.speed) * b.amp);
+                    }
+                    ctx.lineTo(width, b.yBase - b.h);
+                    ctx.lineTo(0, b.yBase - b.h);
+                    ctx.closePath();
+                    const grad = ctx.createLinearGradient(0, b.yBase - b.h, 0, b.yBase + 25);
+                    grad.addColorStop(0, 'rgba(0,0,0,0)');
+                    grad.addColorStop(0.55, b.color);
+                    grad.addColorStop(1, 'rgba(0,0,0,0)');
+                    ctx.fillStyle = grad;
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            function drawMountainsAndVolcano() {
+                if (gameState === 'map') return;
+                const mouths = getVolcanoMouths();
+
+                if (warningTimer > 0) {
+                    const alpha = 0.22 + 0.18 * Math.sin(globalTime * 18);
+                    for (const m of mouths) {
+                        const beam = ctx.createLinearGradient(m.x, m.y, m.x, 0);
+                        beam.addColorStop(0, `rgba(244, 63, 94, ${alpha})`);
+                        beam.addColorStop(1, 'rgba(244, 63, 94, 0)');
+                        ctx.fillStyle = beam;
+                        ctx.fillRect(m.x - 40, 0, 80, m.y);
+                    }
+                }
+
+                ctx.fillStyle = currentStage.theme.mt;
+                ctx.beginPath();
+                ctx.moveTo(0, height);
+                ctx.lineTo(0, height * 0.72);
+                ctx.lineTo(width * 0.15, height * 0.59);
+                ctx.lineTo(width * 0.30, height * 0.72);
+                ctx.lineTo(width * 0.45, height * 0.62);
+                ctx.lineTo(width * 0.60, height * 0.76);
+                ctx.lineTo(width, height * 0.69);
+                ctx.lineTo(width, height);
+                ctx.closePath();
+                ctx.fill();
+
+                for (const p of smokePuffs) {
+                    ctx.fillStyle = `rgba(148, 163, 184, ${p.alpha})`;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                for (const m of mouths) {
+                    const baseHalfW = Math.min(width * 0.22, 210);
+                    ctx.fillStyle = '#0f1c33';
+                    ctx.beginPath();
+                    ctx.moveTo(m.x - baseHalfW, height);
+                    ctx.lineTo(m.x - 30, m.y);
+                    ctx.lineTo(m.x + 30, m.y);
+                    ctx.lineTo(m.x + baseHalfW, height);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.fillStyle = warningTimer > 0 || eruptionActiveTimer > 0 ? '#f43f5e' : '#fb923c';
+                    ctx.beginPath();
+                    ctx.ellipse(m.x, m.y + 1, 28, 6, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = '#0b1526';
+                ctx.fillRect(0, height - 20, width, 20);
+            }
+
+            function drawSnow() {
+                if (gameState === 'map' || snowflakes.length === 0) return;
+                ctx.fillStyle = 'rgba(241, 245, 249, 0.78)';
+                for (const s of snowflakes) {
+                    ctx.beginPath();
+                    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            function drawDashTrail() {
+                for (const t of dashTrail) {
+                    const ratio = t.life / t.maxLife;
+                    ctx.save();
+                    ctx.globalAlpha = ratio * 0.55;
+                    ctx.fillStyle = `hsl(${t.hue}, 90%, 68%)`;
+                    ctx.beginPath();
+                    ctx.arc(t.x, t.y, 18 * ratio + 4, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+            }
+
+            function drawSeagull(p) {
+                if (p.invincibleTimer > 0 && dashTimer <= 0 && Math.floor(p.invincibleTimer * 12) % 2 === 0) return;
+
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.tilt);
+
+                // 極光衝刺七彩光環
+                if (dashTimer > 0) {
+                    const grad = ctx.createRadialGradient(0, 0, 12, 0, 0, 42);
+                    grad.addColorStop(0, 'rgba(192, 132, 252, 0.35)');
+                    grad.addColorStop(0.65, 'rgba(45, 212, 191, 0.38)');
+                    grad.addColorStop(1, 'rgba(45, 212, 191, 0)');
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 42, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // 冰晶護盾環
+                if (hasIceShield) {
+                    ctx.strokeStyle = 'rgba(125, 211, 252, 0.9)';
+                    ctx.fillStyle = 'rgba(125, 211, 252, 0.16)';
+                    ctx.lineWidth = 2.6;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 34 + Math.sin(globalTime * 6) * 2, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                }
+
+                const flap = Math.sin(p.wingPhase) * 10;
+                const w1 = Math.sin(p.scarfWave) * 4.5;
+                const w2 = Math.sin(p.scarfWave - 1.2) * 7;
+
+                // 飄動的紅色北歐針織圍巾
+                ctx.fillStyle = '#dc2626';
+                ctx.beginPath();
+                ctx.moveTo(-4, -1);
+                ctx.quadraticCurveTo(-18, -2 + w1, -34, 4 + w2);
+                ctx.quadraticCurveTo(-30, 10 + w2, -16, 6 + w1);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.moveTo(-3, -3);
+                ctx.quadraticCurveTo(-20, -6 + w1, -38, -1 + w2 * 0.9);
+                ctx.quadraticCurveTo(-35, 5 + w2 * 0.9, -18, 2 + w1);
+                ctx.closePath();
+                ctx.fill();
+
+                // 尾巴與橘色小蹼足
+                ctx.fillStyle = '#cbd5e1';
+                ctx.beginPath();
+                ctx.moveTo(-15, 2);
+                ctx.quadraticCurveTo(-26, -3, -24, 5);
+                ctx.quadraticCurveTo(-21, 10, -14, 7);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#f97316';
+                ctx.beginPath();
+                ctx.ellipse(-6, 12.5, 4.2, 2.3, -0.25, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#fb923c';
+                ctx.beginPath();
+                ctx.ellipse(2, 13.5, 4.2, 2.3, -0.15, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 圓滾滾身體與頭
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.ellipse(-2, 3, 18.5, 12.5, -0.05, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(11, -5, 13, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 圍巾領圈
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 5.5;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(-1, 3.5);
+                ctx.quadraticCurveTo(9, 8.5, 19, 3);
+                ctx.stroke();
+
+                // 鳥喙
+                ctx.fillStyle = '#fbbf24';
+                if (p.mood === 'happy' || p.mood === 'hurt') {
+                    ctx.beginPath();
+                    ctx.moveTo(21, -6.5);
+                    ctx.quadraticCurveTo(29.5, -8.5, 29, -5.5);
+                    ctx.lineTo(22, -4);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.fillStyle = '#f59e0b';
+                    ctx.beginPath();
+                    ctx.moveTo(22, -3.5);
+                    ctx.quadraticCurveTo(29, -1.5, 27.5, -0.2);
+                    ctx.lineTo(21, -1.5);
+                    ctx.closePath();
+                    ctx.fill();
+                } else {
+                    ctx.beginPath();
+                    ctx.moveTo(21.5, -6.8);
+                    ctx.quadraticCurveTo(30.5, -5.8, 30, -3.5);
+                    ctx.quadraticCurveTo(30, -1, 21.5, -1.2);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                // 粉嫩腮紅
+                ctx.fillStyle = 'rgba(253, 164, 175, 0.88)';
+                ctx.beginPath();
+                ctx.ellipse(15.5, 0.5, 3.6, 2.1, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 表情大眼睛
+                if (p.mood === 'happy' || dashTimer > 0) {
+                    ctx.strokeStyle = '#0f172a';
+                    ctx.lineWidth = 2.4;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.arc(16, -5.5, 3.5, Math.PI * 1.15, Math.PI * 1.85);
+                    ctx.stroke();
+                } else if (p.mood === 'dizzy') {
+                    ctx.strokeStyle = '#0f172a';
+                    ctx.lineWidth = 1.8;
+                    ctx.beginPath();
+                    for (let a = 0; a < Math.PI * 3.5; a += 0.35) {
+                        const r = a * 0.4;
+                        const ex = 16 + Math.cos(a) * r;
+                        const ey = -6 + Math.sin(a) * r;
+                        if (a === 0) ctx.moveTo(ex, ey);
+                        else ctx.lineTo(ex, ey);
+                    }
+                    ctx.stroke();
+                } else {
+                    ctx.fillStyle = '#0f172a';
+                    ctx.beginPath();
+                    ctx.arc(16, -6, p.mood === 'hurt' ? 3.8 : 3.3, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(17.2, -7.3, 1.2, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.arc(15.0, -4.9, 0.65, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // 拍動翅膀
+                ctx.fillStyle = '#f8fafc';
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.moveTo(1, 2);
+                ctx.quadraticCurveTo(-5, -14 + flap, -19, -5 + flap * 1.15);
+                ctx.quadraticCurveTo(-12, 7 + flap * 0.3, 1, 6);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.restore();
+            }
+
+            function drawRock(r) {
+                ctx.save();
+                ctx.translate(r.x, r.y);
+
+                if (r.kind === 'ember') {
+                    const pulse = 1 + Math.sin(globalTime * 16) * 0.16;
+                    ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r.radius * 1.45 * pulse, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                ctx.rotate(r.rotation);
+                ctx.beginPath();
+                r.vertices.forEach((v, i) => {
+                    if (i === 0) ctx.moveTo(v.x, v.y);
+                    else ctx.lineTo(v.x, v.y);
+                });
+                ctx.closePath();
+                ctx.fillStyle = r.kind === 'ember' ? '#b91c1c' : (r.kind === 'lava' ? '#7c2d12' : '#334155');
+                ctx.fill();
+                ctx.strokeStyle = r.kind === 'ember' ? '#fde047' : '#fb923c';
+                ctx.lineWidth = r.kind === 'ember' ? 2.5 : 2;
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            function drawIcicleWarnings() {
+                for (const w of icicleWarnings) {
+                    const x = w.fromLeft ? 28 : width - 28;
+                    const alpha = 0.45 + 0.5 * Math.sin(globalTime * 22);
+                    ctx.save();
+                    ctx.globalAlpha = alpha;
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.beginPath();
+                    if (w.fromLeft) {
+                        ctx.moveTo(x - 10, w.y - 12);
+                        ctx.lineTo(x + 14, w.y);
+                        ctx.lineTo(x - 10, w.y + 12);
+                    } else {
+                        ctx.moveTo(x + 10, w.y - 12);
+                        ctx.lineTo(x - 14, w.y);
+                        ctx.lineTo(x + 10, w.y + 12);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.restore();
+                }
+            }
+
+            function drawIcicle(ic) {
+                ctx.save();
+                ctx.translate(ic.x, ic.y);
+                if (!ic.fromLeft) ctx.scale(-1, 1);
+
+                const grad = ctx.createLinearGradient(-ic.length / 2, 0, ic.length / 2, 0);
+                grad.addColorStop(0, 'rgba(186, 230, 253, 0.35)');
+                grad.addColorStop(0.5, '#7dd3fc');
+                grad.addColorStop(1, '#f0f9ff');
+                ctx.fillStyle = grad;
+                ctx.strokeStyle = '#e0f2fe';
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.moveTo(-ic.length * 0.5, -ic.thickness * 0.6);
+                ctx.lineTo(ic.length * 0.5, 0);
+                ctx.lineTo(-ic.length * 0.5, ic.thickness * 0.6);
+                ctx.lineTo(-ic.length * 0.3, 0);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            function drawShard(s) {
+                ctx.save();
+                ctx.translate(s.x, s.y);
+                const scale = 1 + Math.sin(s.pulse) * 0.14;
+                ctx.scale(scale, scale);
+                const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 24);
+                glow.addColorStop(0, 'rgba(94, 234, 212, 0.85)');
+                glow.addColorStop(1, 'rgba(45, 212, 191, 0)');
+                ctx.fillStyle = glow;
+                ctx.beginPath();
+                ctx.arc(0, 0, 24, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#ccfbf1';
+                ctx.strokeStyle = '#2dd4bf';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(0, -13);
+                ctx.lineTo(9, 0);
+                ctx.lineTo(0, 13);
+                ctx.lineTo(-9, 0);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            function drawPowerup(pu) {
+                ctx.save();
+                ctx.translate(pu.x, pu.y);
+                const pulse = 1 + Math.sin(globalTime * 6 + pu.swayPhase) * 0.1;
+                ctx.scale(pulse, pulse);
+
+                let glowColor = 'rgba(56, 189, 248, 0.75)';
+                let ringColor = '#bae6fd';
+                let emoji = '❄️';
+                if (pu.type === 'fish') {
+                    glowColor = 'rgba(251, 146, 60, 0.75)';
+                    ringColor = '#fed7aa';
+                    emoji = '🐟';
+                } else if (pu.type === 'dash') {
+                    glowColor = 'rgba(192, 132, 252, 0.8)';
+                    ringColor = '#f5d0fe';
+                    emoji = '⚡';
+                }
+
+                const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 28);
+                glow.addColorStop(0, glowColor);
+                glow.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = glow;
+                ctx.beginPath();
+                ctx.arc(0, 0, 28, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+                ctx.strokeStyle = ringColor;
+                ctx.lineWidth = 2.4;
+                ctx.beginPath();
+                ctx.arc(0, 0, 18, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.font = '18px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(emoji, 0, 1);
+                ctx.restore();
+            }
+
+            function drawFloatingTexts() {
+                for (const ft of floatingTexts) {
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+                    ctx.font = `900 ${ft.size}px "Noto Sans TC", sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.strokeStyle = 'rgba(2, 6, 23, 0.9)';
+                    ctx.lineWidth = 3.5;
+                    ctx.strokeText(ft.text, ft.x, ft.y);
+                    ctx.fillStyle = ft.color;
+                    ctx.fillText(ft.text, ft.x, ft.y);
+                    ctx.restore();
+                }
+            }
+
+            function triggerPlayerHit() {
+                if (dashTimer > 0 || player.invincibleTimer > 0) return false;
+                if (hasIceShield) {
+                    hasIceShield = false;
+                    player.invincibleTimer = 1.05;
+                    playShieldBreakSound();
+                    spawnParticles(player.x, player.y, '#7dd3fc', 20, 1.35, 1.2);
+                    spawnFloatingText(player.x, player.y - 26, '護盾抵擋!', '#7dd3fc', 16);
+                    syncStatusBadges();
+                    return true;
+                }
+                lives -= 1;
+                comboCount = 0;
+                comboTimer = 0;
+                renderHearts();
+                syncStatusBadges();
+                player.invincibleTimer = 1.55;
+                player.mood = 'hurt';
+                player.moodTimer = 0.7;
+                screenShake = 12;
+                playHitSound();
+                spawnParticles(player.x, player.y, '#fb923c', 18, 1.3, 1.2);
+                spawnFloatingText(player.x, player.y - 26, '-1 ❤️', '#fda4af', 17);
+                if (lives <= 0) {
+                    finishStage(false);
+                    return true;
+                }
+                return true;
+            }
+
+            // ==========================================
+            // 11. 主迴圈
+            // ==========================================
+            let lastTime = performance.now();
+
+            function update(dt) {
+                globalTime += dt;
+
+                if (gameState !== 'playing') {
+                    if (gameState !== 'paused') {
+                        player.wingPhase += dt * 7;
+                        player.scarfWave += dt * 8;
+                        for (let i = particles.length - 1; i >= 0; i--) {
+                            const p = particles[i];
+                            p.x += p.vx * dt;
+                            p.y += p.vy * dt;
+                            p.life -= dt;
+                            if (p.life <= 0) particles.splice(i, 1);
+                        }
+                    }
+                    return;
+                }
+
+                // 動態陣風計算
+                const gustMult = currentStage.windGusts ? (0.45 + 0.85 * Math.sin(globalTime * 0.9)) : 1;
+                const activeWind = currentStage.windForce * gustMult;
+
+                // 暴風雪雪花
+                for (const s of snowflakes) {
+                    s.sway += dt * 2.2;
+                    s.y += s.vy * dt;
+                    s.x += (activeWind * 0.9 + Math.sin(s.sway) * 20) * dt;
+                    if (s.y > height + 10) { s.y = -10; s.x = Math.random() * width; }
+                    if (s.x > width + 10) s.x = -10;
+                    if (s.x < -10) s.x = width + 10;
+                }
+
+                // 火山煙霧
+                if (Math.random() < dt * 3.5) {
+                    const mouths = getVolcanoMouths();
+                    const m = mouths[Math.floor(Math.random() * mouths.length)];
+                    smokePuffs.push({
+                        x: m.x + (Math.random() - 0.5) * 28,
+                        y: m.y,
+                        vx: (Math.random() - 0.35) * 18 + activeWind * 0.25,
+                        vy: -(22 + Math.random() * 24),
+                        r: 12 + Math.random() * 14,
+                        alpha: 0.24
+                    });
+                }
+                for (let i = smokePuffs.length - 1; i >= 0; i--) {
+                    const p = smokePuffs[i];
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    p.r += dt * 11;
+                    p.alpha -= dt * 0.08;
+                    if (p.alpha <= 0) smokePuffs.splice(i, 1);
+                }
+
+                elapsedTime += dt;
+                score += dt * 10;
+                const remaining = Math.max(0, currentStage.targetTime - elapsedTime);
+                timeLeftValue.textContent = `${remaining.toFixed(1)}s`;
+                progressBar.style.width = `${Math.min(100, (elapsedTime / currentStage.targetTime) * 100)}%`;
+                scoreValue.textContent = Math.floor(score);
+
+                if (elapsedTime >= currentStage.targetTime) {
+                    finishStage(true);
+                    return;
+                }
+
+                if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 28);
+                if (player.invincibleTimer > 0) player.invincibleTimer = Math.max(0, player.invincibleTimer - dt);
+                if (player.moodTimer > 0 && player.mood !== 'dizzy') {
+                    player.moodTimer -= dt;
+                    if (player.moodTimer <= 0) player.mood = 'normal';
+                }
+
+                // Combo 倒數
+                if (comboTimer > 0) {
+                    comboTimer -= dt;
+                    if (comboTimer <= 0) comboCount = 0;
+                }
+
+                // 極光衝刺倒數與殘影
+                if (dashTimer > 0) {
+                    dashTimer = Math.max(0, dashTimer - dt);
+                    dashTrail.push({
+                        x: player.x,
+                        y: player.y,
+                        hue: (globalTime * 260) % 360,
+                        life: 0.35,
+                        maxLife: 0.35
+                    });
+                }
+                for (let i = dashTrail.length - 1; i >= 0; i--) {
+                    dashTrail[i].life -= dt;
+                    if (dashTrail[i].life <= 0) dashTrail.splice(i, 1);
+                }
+                syncStatusBadges();
+
+                // 玩家移動
+                const moveSpeed = dashTimer > 0 ? 460 : 375;
+                let kx = 0, ky = 0;
+                if (keys['ArrowLeft'] || keys['KeyA']) kx -= 1;
+                if (keys['ArrowRight'] || keys['KeyD']) kx += 1;
+                if (keys['ArrowUp'] || keys['KeyW']) ky -= 1;
+                if (keys['ArrowDown'] || keys['KeyS']) ky += 1;
+
+                if (kx !== 0 || ky !== 0) {
+                    usingPointer = false;
+                    player.targetX = null;
+                    player.targetY = null;
+                    const len = Math.hypot(kx, ky);
+                    player.x += (kx / len) * moveSpeed * dt;
+                    player.y += (ky / len) * moveSpeed * dt;
+                    player.tilt += ((ky * 0.25) - player.tilt) * Math.min(1, dt * 10);
+                } else if (usingPointer && player.targetX !== null && player.targetY !== null) {
+                    const dx = player.targetX - player.x;
+                    const dy = player.targetY - player.y;
+                    player.x += dx * Math.min(1, dt * 10.5);
+                    player.y += dy * Math.min(1, dt * 10.5);
+                    player.tilt += (Math.max(-0.32, Math.min(0.32, dy * 0.005)) - player.tilt) * Math.min(1, dt * 10);
+                }
+
+                player.x += activeWind * 0.14 * dt;
+                const pad = player.radius + 8;
+                player.x = Math.max(pad, Math.min(width - pad, player.x));
+                player.y = Math.max(pad + 58, Math.min(height - pad - 24, player.y));
+                player.wingPhase += dt * (dashTimer > 0 ? 18 : 11);
+                player.scarfWave += dt * (dashTimer > 0 ? 18 : 11);
+
+                // 火山噴發
+                eruptionCooldown -= dt;
+                if (eruptionCooldown <= 2.0 && eruptionCooldown > 0 && warningTimer <= 0) {
+                    warningTimer = 2.0;
+                    eruptionWarning.classList.remove('hidden');
+                    playVolcanoRumble();
+                }
+                if (warningTimer > 0) {
+                    warningTimer -= dt;
+                    if (warningTimer <= 0) eruptionWarning.classList.add('hidden');
+                }
+                if (eruptionCooldown <= 0) {
+                    eruptionActiveTimer = 2.5;
+                    eruptionCooldown = currentStage.eruptionFreq;
+                }
+                if (eruptionActiveTimer > 0) eruptionActiveTimer -= dt;
+
+                // 生成物件
+                rockSpawnTimer -= dt;
+                const interval = eruptionActiveTimer > 0 ? currentStage.rockInterval * 0.56 : currentStage.rockInterval;
+                if (rockSpawnTimer <= 0) {
+                    spawnRock(eruptionActiveTimer > 0);
+                    rockSpawnTimer = interval;
+                }
+
+                shardSpawnTimer -= dt;
+                if (shardSpawnTimer <= 0) {
+                    spawnShard();
+                    shardSpawnTimer = 1.8 + Math.random() * 1.1;
+                }
+
+                powerupSpawnTimer -= dt;
+                if (powerupSpawnTimer <= 0) {
+                    spawnPowerup();
+                    powerupSpawnTimer = currentStage.powerupInterval + Math.random() * 2.2;
+                }
+
+                if (currentStage.icicleInterval > 0) {
+                    icicleSpawnTimer -= dt;
+                    if (icicleSpawnTimer <= 0) {
+                        spawnIcicleWarning();
+                        icicleSpawnTimer = currentStage.icicleInterval + Math.random() * 1.2;
+                    }
+                }
+
+                // 更新冰柱預警與冰柱
+                for (let i = icicleWarnings.length - 1; i >= 0; i--) {
+                    const w = icicleWarnings[i];
+                    w.timer -= dt;
+                    if (w.timer <= 0) {
+                        spawnIcicle(w.fromLeft, w.y);
+                        icicleWarnings.splice(i, 1);
+                    }
+                }
+
+                for (let i = icicles.length - 1; i >= 0; i--) {
+                    const ic = icicles[i];
+                    ic.x += ic.vx * dt;
+                    if (Math.abs(player.x - ic.x) < ic.length * 0.45 + player.radius * 0.7 &&
+                        Math.abs(player.y - ic.y) < ic.thickness * 0.5 + player.radius * 0.75) {
+                        if (triggerPlayerHit()) {
+                            icicles.splice(i, 1);
+                            continue;
+                        }
+                    }
+                    if (ic.x < -80 || ic.x > width + 80) icicles.splice(i, 1);
+                }
+
+                // 更新岩石與餘燼彈分裂
+                for (let i = rocks.length - 1; i >= 0; i--) {
+                    const r = rocks[i];
+                    r.vy += r.gravity * dt;
+                    r.x += (r.vx + activeWind * 0.22) * dt;
+                    r.y += r.vy * dt;
+                    r.rotation += r.rotSpeed * dt;
+
+                    if (r.kind === 'ember') {
+                        r.fuse -= dt;
+                        if (r.fuse <= 0 && r.y > 70 && r.y < height - 100) {
+                            playEmberSplitSound();
+                            spawnParticles(r.x, r.y, '#fbbf24', 12, 1.15, 0.9);
+                            for (const dir of [-1, 1]) {
+                                const miniVerts = [];
+                                for (let k = 0; k < 6; k++) {
+                                    const a = (Math.PI * 2 * k) / 6;
+                                    miniVerts.push({ x: Math.cos(a) * 9, y: Math.sin(a) * 9 });
+                                }
+                                rocks.push({
+                                    x: r.x,
+                                    y: r.y,
+                                    vx: dir * (165 + Math.random() * 55),
+                                    vy: 60 + Math.random() * 80,
+                                    gravity: 190,
+                                    radius: 9,
+                                    rotation: 0,
+                                    rotSpeed: dir * 6,
+                                    vertices: miniVerts,
+                                    kind: 'lava',
+                                    fuse: 0
+                                });
+                            }
+                            rocks.splice(i, 1);
+                            continue;
+                        }
+                    }
+
+                    if (Math.hypot(player.x - r.x, player.y - r.y) < player.radius + r.radius * 0.78) {
+                        if (triggerPlayerHit()) {
+                            rocks.splice(i, 1);
+                            continue;
+                        }
+                    }
+
+                    if (r.y > height + 80 || r.x < -120 || r.x > width + 120) {
+                        rocks.splice(i, 1);
+                    }
+                }
+
+                // 更新極光碎片（含衝刺自動磁吸與 Combo）
+                for (let i = shards.length - 1; i >= 0; i--) {
+                    const s = shards[i];
+                    s.y += s.vy * dt;
+                    s.swayPhase += dt * 2.5;
+                    s.pulse += dt * 5;
+
+                    const dx = player.x - s.x;
+                    const dy = player.y - s.y;
+                    const dist = Math.hypot(dx, dy);
+
+                    if (dashTimer > 0 && dist < 240 && dist > 1) {
+                        s.x += (dx / dist) * 440 * dt;
+                        s.y += (dy / dist) * 440 * dt;
+                    } else {
+                        s.x += (Math.sin(s.swayPhase) * s.swayAmp + activeWind * 0.14) * dt;
+                    }
+
+                    if (dist < player.radius + s.radius + 9) {
+                        comboCount += 1;
+                        comboTimer = 3.2;
+                        const gain = 50 + (comboCount >= 2 ? comboCount * 15 : 0);
+                        score += gain;
+                        scoreValue.textContent = Math.floor(score);
+                        player.mood = 'happy';
+                        player.moodTimer = 0.65;
+                        playCollectSound(comboCount);
+                        spawnParticles(s.x, s.y, '#5eead4', 12, 1.1, 1.0);
+                        spawnCuteEmoteParticles(player.x, player.y, 4);
+                        spawnFloatingText(
+                            s.x, s.y - 14,
+                            comboCount >= 2 ? `+${gain} x${comboCount}!` : `+${gain}`,
+                            comboCount >= 3 ? '#fde047' : '#5eead4',
+                            comboCount >= 3 ? 18 : 15
+                        );
+                        shards.splice(i, 1);
+                        continue;
+                    }
+
+                    if (s.y > height + 40) shards.splice(i, 1);
+                }
+
+                // 更新三種道具
+                for (let i = powerups.length - 1; i >= 0; i--) {
+                    const pu = powerups[i];
+                    pu.y += pu.vy * dt;
+                    pu.swayPhase += dt * 2.8;
+                    pu.x += Math.sin(pu.swayPhase) * 28 * dt;
+
+                    if (Math.hypot(player.x - pu.x, player.y - pu.y) < player.radius + pu.radius + 8) {
+                        player.mood = 'happy';
+                        player.moodTimer = 0.8;
+                        spawnCuteEmoteParticles(player.x, player.y, 6);
+
+                        if (pu.type === 'shield') {
+                            hasIceShield = true;
+                            playShieldPickupSound();
+                            spawnParticles(pu.x, pu.y, '#7dd3fc', 16, 1.2, 1.1);
+                            spawnFloatingText(pu.x, pu.y - 18, '冰晶護盾!', '#7dd3fc', 17);
+                        } else if (pu.type === 'fish') {
+                            playFishHealSound();
+                            spawnParticles(pu.x, pu.y, '#fb923c', 16, 1.2, 1.1);
+                            if (lives < 3) {
+                                lives += 1;
+                                renderHearts();
+                                spawnFloatingText(pu.x, pu.y - 18, '補血 +1!', '#fda4af', 17);
+                            } else {
+                                score += 150;
+                                scoreValue.textContent = Math.floor(score);
+                                spawnFloatingText(pu.x, pu.y - 18, '鮮魚 +150!', '#fdba74', 17);
+                            }
+                        } else if (pu.type === 'dash') {
+                            dashTimer = 3.5;
+                            playDashWhooshSound();
+                            spawnParticles(pu.x, pu.y, '#c084fc', 18, 1.35, 1.15);
+                            spawnFloatingText(pu.x, pu.y - 18, '極光衝刺!', '#e879f9', 18);
+                        }
+                        syncStatusBadges();
+                        powerups.splice(i, 1);
+                        continue;
+                    }
+
+                    if (pu.y > height + 40) powerups.splice(i, 1);
+                }
+
+                // 更新粒子與浮動文字
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    p.life -= dt;
+                    if (p.life <= 0) particles.splice(i, 1);
+                }
+
+                for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                    const ft = floatingTexts[i];
+                    ft.y += ft.vy * dt;
+                    ft.life -= dt;
+                    if (ft.life <= 0) floatingTexts.splice(i, 1);
+                }
+            }
+
+            function render() {
+                ctx.save();
+                if (screenShake > 0) {
+                    ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+                }
+
+                drawSkyAndAurora();
+                drawMountainsAndVolcano();
+                drawSnow();
+
+                if (gameState !== 'map') {
+                    drawDashTrail();
+                    drawIcicleWarnings();
+
+                    for (const p of particles) {
+                        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+                        ctx.fillStyle = p.color;
+                        if (p.shape === 'heart') {
+                            const s = p.size * 0.65;
+                            ctx.save();
+                            ctx.translate(p.x, p.y);
+                            ctx.beginPath();
+                            ctx.moveTo(0, s);
+                            ctx.bezierCurveTo(-s * 1.4, -s * 0.2, -s * 0.8, -s * 1.4, 0, -s * 0.4);
+                            ctx.bezierCurveTo(s * 0.8, -s * 1.4, s * 1.4, -s * 0.2, 0, s);
+                            ctx.fill();
+                            ctx.restore();
+                        } else if (p.shape === 'star') {
+                            const s = p.size;
+                            ctx.save();
+                            ctx.translate(p.x, p.y);
+                            ctx.beginPath();
+                            for (let i = 0; i < 4; i++) {
+                                const a = (i * Math.PI) / 2;
+                                ctx.lineTo(Math.cos(a) * s, Math.sin(a) * s);
+                                ctx.lineTo(Math.cos(a + Math.PI / 4) * s * 0.35, Math.sin(a + Math.PI / 4) * s * 0.35);
+                            }
+                            ctx.closePath();
+                            ctx.fill();
+                            ctx.restore();
+                        } else {
+                            ctx.beginPath();
+                            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    }
+                    ctx.globalAlpha = 1;
+
+                    for (const s of shards) drawShard(s);
+                    for (const pu of powerups) drawPowerup(pu);
+                    for (const ic of icicles) drawIcicle(ic);
+                    for (const r of rocks) drawRock(r);
+                    drawSeagull(player);
+                    drawFloatingTexts();
+                }
+
+                ctx.restore();
+            }
+
+            function gameLoop(now) {
+                const dt = Math.min(0.05, (now - lastTime) / 1000);
+                lastTime = now;
+                update(dt);
+                render();
+                requestAnimationFrame(gameLoop);
+            }
+
+            window.addEventListener('resize', resizeCanvas);
+            window.onload = () => {
+                resizeCanvas();
+                renderMap();
+                renderHearts();
+                lastTime = performance.now();
+                requestAnimationFrame(gameLoop);
+            };
+        })();
+    </script>
+</body>
+</html>
